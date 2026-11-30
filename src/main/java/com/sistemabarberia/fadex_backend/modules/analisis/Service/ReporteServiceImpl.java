@@ -86,6 +86,7 @@ public class ReporteServiceImpl implements ReporteService {
     }
 
     // ─── PDF RESERVAS
+    // ─── PDF RESERVAS
     @Override
     public byte[] generarReservasPdf(LocalDate desde, LocalDate hasta, Long barberoId, Long servicioId, EstadoReserva estado, MetodoPago metodoPago) {
         List<Reserva> reservas = reservaRepository.findReservasFiltradas(
@@ -134,7 +135,7 @@ public class ReporteServiceImpl implements ReporteService {
                 new Columna("Barbero", 2.0f, false),
                 new Columna("Servicio", 2.0f, false),
                 new Columna("Estado", 1.5f, false),
-                new Columna("Total", 1.4f, true)
+                new Columna("Cobrado", 1.4f, true)
         );
 
         List<String[]> filas = reservas.stream().map(r -> new String[]{
@@ -144,14 +145,17 @@ public class ReporteServiceImpl implements ReporteService {
                 nombreBarbero(r),
                 nombreServicio(r),
                 legible(estadoDe(r)),
-                soles(monto(r.getTotal()))
+                esFinalizada(r) ? soles(monto(r.getTotal()))
+                        : esNoConcretada(r) ? "S/ 0.00"
+                        : "Por cobrar"
         }).toList();
 
         return construirPdf("Reservas", desde, hasta, kpis, resumenes, columnas, filas,
                 "Total ingresos", soles(ingresos),
-                "Se listan " + reservas.size() + " reservas. El total de ingresos corresponde solo a las reservas finalizadas.");
+                "Se listan " + reservas.size() + " reservas. Solo las reservas finalizadas muestran monto cobrado y suman al total de ingresos.");
     }
 
+    // ─── EXCEL RESERVAS
     // ─── EXCEL RESERVAS
     @Override
     public byte[] generarReservasExcel(LocalDate desde, LocalDate hasta, Long barberoId, Long servicioId, EstadoReserva estado, MetodoPago metodoPago) {
@@ -160,6 +164,8 @@ public class ReporteServiceImpl implements ReporteService {
                 estado != null ? estado.name() : null,
                 metodoPago != null ? metodoPago.name() : null
         );
+        BigDecimal ingresos = sumar(reservas.stream().filter(ReporteServiceImpl::esFinalizada).toList());
+
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
@@ -170,7 +176,7 @@ public class ReporteServiceImpl implements ReporteService {
             XSSFCellStyle filaImparStyle = crearEstiloFilaImpar(workbook);
 
             Row header = sheet.createRow(0);
-            String[] cols = {"ID", "Fecha", "Cliente", "Barbero", "Servicio", "Estado", "Total"};
+            String[] cols = {"ID", "Fecha", "Cliente", "Barbero", "Servicio", "Estado", "Precio", "Cobrado"};
             for (int i = 0; i < cols.length; i++) {
                 org.apache.poi.ss.usermodel.Cell cell = header.createCell(i);
                 cell.setCellValue(cols[i]);
@@ -183,14 +189,26 @@ public class ReporteServiceImpl implements ReporteService {
                 Row row = sheet.createRow(rowNum);
                 XSSFCellStyle estilo = (rowNum % 2 == 0) ? filaParStyle : filaImparStyle;
                 setCellStyled(row, 0, String.valueOf(r.getId()), estilo);
-                setCellStyled(row, 1, r.getFecha().toString(), estilo);
+                setCellStyled(row, 1, fecha(r.getFecha()), estilo);
                 setCellStyled(row, 2, r.getCliente() != null ? r.getCliente().getPersona().getNombre() : "Sin cliente", estilo);
                 setCellStyled(row, 3, r.getBarbero() != null ? r.getBarbero().getPersona().getNombre() : "Sin barbero", estilo);
                 setCellStyled(row, 4, r.getServicio() != null ? r.getServicio().getNombre() : "Sin servicio", estilo);
-                setCellStyled(row, 5, r.getEstadoReserva().toString(), estilo);
-                setCellStyled(row, 6, "S/ " + r.getTotal(), estilo);
+                setCellStyled(row, 5, legible(estadoDe(r)), estilo);
+                setCellStyled(row, 6, soles(monto(r.getTotal())), estilo);
+                setCellStyled(row, 7,
+                        esFinalizada(r) ? soles(monto(r.getTotal()))
+                                : esNoConcretada(r) ? "S/ 0.00"
+                                : "Por cobrar",
+                        estilo);
                 rowNum++;
             }
+
+            Row totalRow = sheet.createRow(rowNum + 1);
+            for (int i = 0; i < 6; i++) {
+                setCellStyled(totalRow, i, "", headerStyle);
+            }
+            setCellStyled(totalRow, 6, "Total ingresos", headerStyle);
+            setCellStyled(totalRow, 7, soles(ingresos), headerStyle);
 
             workbook.write(out);
             return out.toByteArray();
@@ -295,6 +313,10 @@ public class ReporteServiceImpl implements ReporteService {
     @Override
     public byte[] generarVentasExcel(LocalDate desde, LocalDate hasta) {
         List<Venta> ventas = ventasDelPeriodo(desde, hasta);
+        BigDecimal totalVentas = ventas.stream()
+                .map(v -> monto(v.getTotal()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
 
@@ -322,9 +344,16 @@ public class ReporteServiceImpl implements ReporteService {
                 setCellStyled(row, 2, nombreClienteVenta(v), estilo);
                 setCellStyled(row, 3, v.getSerieComprobante() + "-" + v.getNumeroComprobante(), estilo);
                 setCellStyled(row, 4, metodoDe(v), estilo);
-                setCellStyled(row, 5, "S/ " + monto(v.getTotal()), estilo);
+                setCellStyled(row, 5, soles(monto(v.getTotal())), estilo);
                 rowNum++;
             }
+
+            Row totalRow = sheet.createRow(rowNum + 1);
+            for (int i = 0; i < 4; i++) {
+                setCellStyled(totalRow, i, "", headerStyle);
+            }
+            setCellStyled(totalRow, 4, "Total ventas", headerStyle);
+            setCellStyled(totalRow, 5, soles(totalVentas), headerStyle);
 
             workbook.write(out);
             return out.toByteArray();
