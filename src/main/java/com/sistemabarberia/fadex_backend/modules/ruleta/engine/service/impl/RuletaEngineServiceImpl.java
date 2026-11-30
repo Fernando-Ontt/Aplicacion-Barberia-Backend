@@ -11,9 +11,13 @@ import com.sistemabarberia.fadex_backend.modules.ruleta.giro.service.IRuletaGiro
 import com.sistemabarberia.fadex_backend.modules.ruleta.item.entity.RuletaItem;
 import com.sistemabarberia.fadex_backend.modules.ruleta.item.entity.enums.TipoPremio;
 import com.sistemabarberia.fadex_backend.modules.ruleta.item.service.IRuletaItemService;
+import com.sistemabarberia.fadex_backend.modules.ruleta.recompensa.dto.response.RecompensaObtenidaResponseDTO;
 import com.sistemabarberia.fadex_backend.modules.ruleta.recompensa.entity.RecompensaObtenida;
+import com.sistemabarberia.fadex_backend.modules.ruleta.recompensa.mapper.RecompensaObtenidaMapper;
 import com.sistemabarberia.fadex_backend.modules.ruleta.recompensa.service.IRecompensaObtenidaService;
+import com.sistemabarberia.fadex_backend.modules.ruleta.ruleta.dto.response.RuletaResponseDTO;
 import com.sistemabarberia.fadex_backend.modules.ruleta.ruleta.entity.Ruleta;
+import com.sistemabarberia.fadex_backend.modules.ruleta.ruleta.mapper.RuletaMapper;
 import com.sistemabarberia.fadex_backend.modules.ruleta.validator.RuletaValidator;
 import com.sistemabarberia.fadex_backend.modules.ruleta.validator.dto.ResultadoSeleccionRuleta;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +38,36 @@ public class RuletaEngineServiceImpl implements IRuletaEngineService {
     private final IRecompensaObtenidaService recompensaService;
     private final IRuletaItemService ruletaItemService;
     private final RuletaValidator ruletaValidator;
+    private final RuletaMapper ruletaMapper;
+    private final RecompensaObtenidaMapper recompensaMapper;
+
+    @Override
+    @Transactional
+    public RecompensaObtenidaResponseDTO girarConTarjetaDisponible() {
+        FidelizacionTarjeta tarjeta = tarjetaService.obtenerTarjetaConGiroDisponible();
+        return recompensaMapper.toResponse(ejecutarGiro(tarjeta));
+    }
+
+    @Override
+    @Transactional
+    public RecompensaObtenidaResponseDTO girarPorTarjetaId(Long tarjetaId) {
+        FidelizacionTarjeta tarjeta = tarjetaService.obtenerMiTarjetaConGiro(tarjetaId);
+        return recompensaMapper.toResponse(ejecutarGiro(tarjeta));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RuletaResponseDTO obtenerMiRuletaDisponible() {
+        FidelizacionTarjeta tarjeta = tarjetaService.obtenerTarjetaConGiroDisponible();
+        return ruletaMapper.toResponse(obtenerRuletaDisponible(tarjeta));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RuletaResponseDTO obtenerMiRuletaPorTarjetaId(Long tarjetaId) {
+        FidelizacionTarjeta tarjeta = tarjetaService.obtenerMiTarjetaConGiro(tarjetaId);
+        return ruletaMapper.toResponse(obtenerRuletaDisponible(tarjeta));
+    }
 
     @Override
     @Transactional

@@ -86,9 +86,7 @@ public class RecompensaObtenidaController {
     @PostMapping("/girar")
     @PreAuthorize("hasAuthority('FIDELIZACION_READ')")
     public ResponseEntity<ApiResponse<RecompensaObtenidaResponseDTO>> girar() {
-        FidelizacionTarjeta tarjeta = tarjetaService.obtenerTarjetaConGiroDisponible();
-        RecompensaObtenida recompensa = ruletaEngineService.ejecutarGiro(tarjeta);
-        return ResponseEntity.ok(ApiResponse.ok("Giro realizado correctamente.", recompensaObtenidaMapper.toResponse(recompensa)));
+        return ResponseEntity.ok(ApiResponse.ok("Giro realizado correctamente.", ruletaEngineService.girarConTarjetaDisponible()));
     }
 
     @PatchMapping("/{id}/estado")

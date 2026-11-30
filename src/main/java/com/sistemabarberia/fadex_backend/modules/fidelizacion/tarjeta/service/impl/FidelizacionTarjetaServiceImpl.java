@@ -143,10 +143,9 @@ public class FidelizacionTarjetaServiceImpl implements IFidelizacionTarjetaServi
         Categoria categoriaFidelizacion = categoriaResolver.resolver(servicio.getCategoria());
         if (categoriaFidelizacion == null) {return;}
         Long categoriaId = categoriaFidelizacion.getId();
-        FidelizacionTarjeta tarjeta = tarjetaRepository.findByClienteClienteIdAndCategoriaId(reserva.getCliente().getClienteId(), categoriaId).orElse(null);
+        FidelizacionTarjeta tarjeta = obtenerOCrearTarjetaActiva(reserva.getCliente(), categoriaFidelizacion);
         if (tarjeta == null) {return;}
-        if (!Boolean.TRUE.equals(tarjeta.getActivo())) {return;}
-        System.out.println("Tarjeta encontrada: " + (tarjeta != null));
+        System.out.println("Tarjeta encontrada: true");
         FidelizacionRegla regla = reglaRepository.findByCategoriaIdAndServicioServicioIdAndActivoTrue(categoriaId, servicio.getServicioId()).orElseGet(() -> {
             FidelizacionRegla nueva = FidelizacionRegla.builder().categoria(categoriaFidelizacion).tipoAlcance(TipoAlcanceFidelizacion.SERVICIO)
                     .servicio(servicio).puntos(1).activo(true).build();
@@ -175,8 +174,8 @@ public class FidelizacionTarjetaServiceImpl implements IFidelizacionTarjetaServi
                 Categoria categoriaFidelizacion = categoriaResolver.resolver(producto.getCategoria());
                 if (categoriaFidelizacion == null) {continue;}
                 Long categoriaId = categoriaFidelizacion.getId();
-                FidelizacionTarjeta tarjeta = tarjetaRepository.findByClienteClienteIdAndCategoriaId(venta.getCliente().getClienteId(), categoriaId).orElse(null);
-                if (tarjeta == null || !Boolean.TRUE.equals(tarjeta.getActivo())) {continue;}
+                FidelizacionTarjeta tarjeta = obtenerOCrearTarjetaActiva(venta.getCliente(), categoriaFidelizacion);
+                if (tarjeta == null) {continue;}
                 FidelizacionRegla regla = reglaRepository.findByCategoriaIdAndProductoIdAndActivoTrue(categoriaId, producto.getId()).orElseGet(() -> {
                     FidelizacionRegla nueva = FidelizacionRegla.builder().categoria(categoriaFidelizacion).tipoAlcance(TipoAlcanceFidelizacion.PRODUCTO).producto(producto).puntos(1).activo(true).build();
                     return reglaRepository.save(nueva);
@@ -200,8 +199,8 @@ public class FidelizacionTarjetaServiceImpl implements IFidelizacionTarjetaServi
                 if (categoriaFidelizacion == null) {continue;}
                 Long categoriaId = categoriaFidelizacion.getId();
 
-                FidelizacionTarjeta tarjeta = tarjetaRepository.findByClienteClienteIdAndCategoriaId(venta.getCliente().getClienteId(), categoriaId).orElse(null);
-                if (tarjeta == null || !Boolean.TRUE.equals(tarjeta.getActivo())) {continue;}
+                FidelizacionTarjeta tarjeta = obtenerOCrearTarjetaActiva(venta.getCliente(), categoriaFidelizacion);
+                if (tarjeta == null) {continue;}
                 FidelizacionRegla regla = reglaRepository.findByCategoriaIdAndServicioServicioIdAndActivoTrue(categoriaId, servicio.getServicioId()).orElseGet(() -> {
                     FidelizacionRegla nueva = FidelizacionRegla.builder().categoria(categoriaFidelizacion).tipoAlcance(TipoAlcanceFidelizacion.SERVICIO).servicio(servicio).puntos(1).activo(true).build();
                     return reglaRepository.save(nueva);
@@ -215,9 +214,34 @@ public class FidelizacionTarjetaServiceImpl implements IFidelizacionTarjetaServi
         }
     }
 
+    private FidelizacionTarjeta obtenerOCrearTarjetaActiva(Cliente cliente, Categoria categoriaFidelizacion) {
+        FidelizacionTarjeta tarjeta = tarjetaRepository
+                .findByClienteClienteIdAndCategoriaId(cliente.getClienteId(), categoriaFidelizacion.getId())
+                .orElse(null);
+        if (tarjeta == null) {
+            FidelizacionConfiguracion config = configuracionRepository
+                    .findByCategoriaIdAndActivaTrue(categoriaFidelizacion.getId())
+                    .orElse(null);
+            if (config == null) {
+                return null;
+            }
+            tarjeta = FidelizacionTarjeta.builder()
+                    .cliente(cliente)
+                    .categoria(categoriaFidelizacion)
+                    .progreso(0)
+                    .girosDisponibles(0)
+                    .totalGiros(0)
+                    .activo(true)
+                    .cicloActivo(true)
+                    .build();
+            tarjeta = tarjetaRepository.save(tarjeta);
+        }
+        return Boolean.TRUE.equals(tarjeta.getActivo()) ? tarjeta : null;
+    }
+
     @Override
     public void evaluarMeta(FidelizacionTarjeta tarjeta) {
-        FidelizacionConfiguracion config = configuracionRepository.findByCategoriaIdAndActivaTrue(tarjeta.getCategoria().getId().intValue()).orElse(null);
+        FidelizacionConfiguracion config = configuracionRepository.findByCategoriaIdAndActivaTrue(tarjeta.getCategoria().getId()).orElse(null);
         if (config == null) {return;}
         while (tarjeta.getProgreso() >= config.getMeta()) {
             tarjeta.setProgreso(tarjeta.getProgreso() - config.getMeta());

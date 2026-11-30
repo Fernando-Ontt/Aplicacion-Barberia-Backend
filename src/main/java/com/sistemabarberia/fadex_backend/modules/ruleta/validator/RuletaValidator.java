@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Component
@@ -30,7 +31,9 @@ public class RuletaValidator {
     }
 
     public void validarProbabilidades(List<RuletaItem> items) {
-        BigDecimal total = items.stream().map(RuletaItem::getProbabilidad).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal total = items.stream()
+                .map(i -> Objects.requireNonNullElse(i.getProbabilidad(), BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         if (total.compareTo(BigDecimal.valueOf(100)) != 0) {
             throw new BusinessException("La suma de probabilidades debe ser exactamente 100%.", HttpStatus.BAD_REQUEST);
         }
@@ -41,9 +44,13 @@ public class RuletaValidator {
         if (premiosMayores != 1) {
             throw new BusinessException("La ruleta debe tener exactamente un premio mayor.", HttpStatus.BAD_REQUEST);
         }
-        BigDecimal menorProbabilidad = items.stream().map(RuletaItem::getProbabilidad).min(BigDecimal::compareTo).orElseThrow();
+        BigDecimal menorProbabilidad = items.stream()
+                .map(i -> Objects.requireNonNullElse(i.getProbabilidad(), BigDecimal.ZERO))
+                .min(BigDecimal::compareTo)
+                .orElseThrow();
         RuletaItem premioMayor = items.stream().filter(i -> Boolean.TRUE.equals(i.getEsPremioMayor())).findFirst().orElseThrow();
-        if (premioMayor.getProbabilidad().compareTo(menorProbabilidad) != 0) {
+        BigDecimal probPremioMayor = Objects.requireNonNullElse(premioMayor.getProbabilidad(), BigDecimal.ZERO);
+        if (probPremioMayor.compareTo(menorProbabilidad) != 0) {
             throw new BusinessException("El premio mayor debe tener la menor probabilidad.", HttpStatus.BAD_REQUEST);
         }
     }
@@ -55,21 +62,25 @@ public class RuletaValidator {
     }
 
     public ResultadoSeleccionRuleta seleccionarPorAngulo(List<RuletaItem> items) {
-        List<RuletaItem> itemsOrdenados = items.stream().sorted(Comparator.comparing(RuletaItem::getOrdenDisplay)).toList();
+        List<RuletaItem> itemsOrdenados = items.stream()
+                .sorted(Comparator.comparing(RuletaItem::getOrdenDisplay, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
         double angulo = ThreadLocalRandom.current().nextDouble(0, 360);
         double inicio = 0;
         int numeroGiro = 1;
         for (RuletaItem item : itemsOrdenados) {
-            double fin = inicio + item.getProbabilidad().doubleValue() * 3.6;
+            BigDecimal prob = Objects.requireNonNullElse(item.getProbabilidad(), BigDecimal.ZERO);
+            double fin = inicio + prob.doubleValue() * 3.6;
             if (angulo >= inicio && angulo < fin) {
                 return ResultadoSeleccionRuleta.builder().item(item).angulo(BigDecimal.valueOf(angulo)).numeroGiro(numeroGiro)
-                        .probabilidadFinal(item.getProbabilidad()).probabilidadAplicada(item.getProbabilidad()).build();
+                        .probabilidadFinal(prob).probabilidadAplicada(prob).build();
             }
             inicio = fin;
         }
 
         RuletaItem ultimo = itemsOrdenados.get(itemsOrdenados.size() - 1);
+        BigDecimal probUltimo = Objects.requireNonNullElse(ultimo.getProbabilidad(), BigDecimal.ZERO);
         return ResultadoSeleccionRuleta.builder().item(ultimo).angulo(BigDecimal.valueOf(angulo)).numeroGiro(numeroGiro)
-                .probabilidadFinal(ultimo.getProbabilidad()).probabilidadAplicada(ultimo.getProbabilidad()).build();
+                .probabilidadFinal(probUltimo).probabilidadAplicada(probUltimo).build();
     }
 }
